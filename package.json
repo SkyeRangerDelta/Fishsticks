@@ -27,7 +27,7 @@
   "dependencies": {
     "@discordjs/builders": "^1.15.0",
     "@discordjs/rest": "^2.6.3",
-    "@napi-rs/canvas": "^1.2.0",
+    "@napi-rs/canvas": "^1.2.1",
     "axios": "^1.21.1",
     "discord-api-types": "^0.38.60",
     "discord.js": "^14.28.1",
@@ -35,13 +35,13 @@
     "jsonwebtoken": "^9.0.3",
     "luxon": "^3.7.2",
     "mongodb": "^7.9.1",
-    "openai": "^7.62.0",
+    "openai": "^7.65.0",
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/git": "^11.0.1",
-    "eslint": "^10.14.0",
+    "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "semantic-release": "^26.0.1",
     "typescript": "^7.0.2"
