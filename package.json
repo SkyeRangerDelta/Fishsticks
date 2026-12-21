@@ -36,7 +36,7 @@
     "luxon": "^3.7.2",
     "mongodb": "^7.10.1",
     "openai": "^7.79.0",
-    "ssh2": "^1.17.0"
+    "ssh2": "^2.0.0"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^8.0.0",
