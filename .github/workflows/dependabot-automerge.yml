@@ -1,0 +1,102 @@
+# Merges Dependabot's npm PRs into Experimental once every check on them passes.
+# Runs from Experimental's copy of this file and never checks out PR code.
+#
+# Left open for a human:
+#   - major version bumps (and 0.x minor bumps, which can break the same way).
+#     Set HOLD_MAJORS to 'false' to merge those too.
+#   - github-actions bumps: GITHUB_TOKEN may not change workflow files.
+name: Dependabot Auto-Merge
+
+on:
+  workflow_run:
+    workflows: [ "Smoke Test" ]
+    types: [ completed ]
+    branches: [ "dependabot/**" ]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  # Starts Release & Deploy, since a GITHUB_TOKEN merge doesn't trigger push workflows
+  actions: write
+
+jobs:
+  merge:
+    name: Merge if safe
+    runs-on: ubuntu-latest
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    timeout-minutes: 20
+    steps:
+      - name: Check and merge
+        uses: actions/github-script@v9
+        env:
+          HOLD_MAJORS: 'true'
+          REQUIRED_CHECKS: 'smoke,Run eslint scanning,Analyze (javascript-typescript)'
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const run = context.payload.workflow_run;
+            const base = 'Experimental';
+            const hold = async (why) => {
+              core.notice(`Not merged: ${why}`);
+              await core.summary.addRaw(`Not merged: ${why}`).write();
+            };
+
+            const { data: prs } = await github.rest.pulls.list({
+              owner, repo, base, state: 'open', head: `${owner}:${run.head_branch}`
+            });
+            const pr = prs.find(p => p.head.sha === run.head_sha);
+            if (!pr) return hold('no open PR into Experimental at this commit');
+
+            const isDependabot = (user) => user?.login === 'dependabot[bot]' && user.type === 'Bot';
+            if (!isDependabot(pr.user) || pr.head.repo?.full_name !== `${owner}/${repo}` || pr.draft) {
+              return hold(`#${pr.number} is not a ready Dependabot PR from this repo`);
+            }
+
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner, repo, pull_number: pr.number, per_page: 100
+            });
+            if (!commits.every(c => isDependabot(c.author) && c.commit.verification?.verified)) {
+              return hold(`#${pr.number} has commits that Dependabot didn't sign`);
+            }
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number: pr.number, per_page: 100
+            });
+            const extra = files.map(f => f.filename).filter(f => !['package.json', 'package-lock.json'].includes(f));
+            if (extra.length) return hold(`#${pr.number} touches ${extra.join(', ')}`);
+
+            if (process.env.HOLD_MAJORS !== 'false') {
+              const text = commits.map(c => c.commit.message).join('\n');
+              const bumps = [...text.matchAll(/\bfrom v?(\d+)\.(\d+)\S* to v?(\d+)\.(\d+)/g)];
+              const breaking = bumps.some(([, a, b, x, y]) => a !== x || (a === '0' && b !== y));
+              if (!bumps.length) return hold(`#${pr.number}: couldn't read the version change`);
+              if (breaking || text.includes('version-update:semver-major')) {
+                return hold(`#${pr.number} is a major bump`);
+              }
+            }
+
+            // Wait for everything else on the commit (ESLint, CodeQL, Socket)
+            const required = process.env.REQUIRED_CHECKS.split(',');
+            const ok = ['success', 'neutral', 'skipped'];
+            let settled = false;
+            for (let i = 0; i < 60 && !settled; i++) {
+              if (i) await new Promise(r => setTimeout(r, 15000));
+              const checks = await github.paginate(github.rest.checks.listForRef, {
+                owner, repo, ref: run.head_sha, filter: 'latest', per_page: 100
+              });
+              const failed = checks.filter(c => c.status === 'completed' && !ok.includes(c.conclusion));
+              if (failed.length) return hold(`#${pr.number} failed ${failed.map(c => c.name).join(', ')}`);
+              settled = checks.every(c => c.status === 'completed')
+                && required.every(n => checks.some(c => c.name === n && c.conclusion === 'success'));
+            }
+            if (!settled) return core.setFailed(`#${pr.number}: checks didn't finish in time`);
+
+            // The sha pin refuses the merge if the PR moved since it was checked
+            await github.rest.pulls.merge({
+              owner, repo, pull_number: pr.number, sha: run.head_sha, merge_method: 'merge'
+            });
+            core.notice(`Merged #${pr.number}: ${pr.title}`);
+            await github.rest.actions.createWorkflowDispatch({
+              owner, repo, workflow_id: 'release-and-deploy.yml', ref: base, inputs: { branch: base }
+            });
