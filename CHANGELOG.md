@@ -1,5 +1,23 @@
 || v${version} Changelog ||
 
+## [1.22.3](https://github.com/SkyeRangerDelta/Fishsticks/compare/v1.22.2...v1.22.3) (2026-12-24)
+
+### Bug Fixes
+
+* **deps:** ship dependency security updates ([#283](https://github.com/SkyeRangerDelta/Fishsticks/issues/283)) ([cc95636](https://github.com/SkyeRangerDelta/Fishsticks/commit/cc9563629069546ab5bdac3d4731880bd964e4ba))
+
+### Chores
+
+* **deps-dev:** bump minimatch to 11.0.13 and eslint to 10.17.0 ([84832d4](https://github.com/SkyeRangerDelta/Fishsticks/commit/84832d41f002fdac56845247033bf0daba26e2d5))
+
+### Continuous Integration
+
+* auto-merge Dependabot npm PRs into Experimental ([019c1cd](https://github.com/SkyeRangerDelta/Fishsticks/commit/019c1cd5afab5717e6fad0f85b58a5f8a0230667))
+* bump cross-spawn from 7.0.6 to 7.1.2 ([88fd9b4](https://github.com/SkyeRangerDelta/Fishsticks/commit/88fd9b422935d6bc696ef53f5add246a45ec7052))
+* bump github/codeql-action from 4.39.1 to 4.39.5 ([39fa892](https://github.com/SkyeRangerDelta/Fishsticks/commit/39fa8921996c0c3ca405178a9ab4c217f40ec4bd))
+* bump sigstore/cosign-installer from 4.1.2 to 4.1.4 ([20461f7](https://github.com/SkyeRangerDelta/Fishsticks/commit/20461f7c69ed1906e7e2eed86f719a27c4ca3ca0))
+* bump ws from 8.21.0 to 8.23.1 ([46a4ce3](https://github.com/SkyeRangerDelta/Fishsticks/commit/46a4ce3e9679378b7871817215e823d275684f20))
+
 ## [1.22.2](https://github.com/SkyeRangerDelta/Fishsticks/compare/v1.22.1...v1.22.2) (2026-11-25)
 
 ### Bug Fixes
