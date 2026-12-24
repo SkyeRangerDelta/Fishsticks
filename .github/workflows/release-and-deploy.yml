@@ -176,3 +176,52 @@ jobs:
         # This step uses the identity token to provision an ephemeral certificate
         # against the sigstore community Fulcio instance.
         run: echo "${TAGS}" | xargs -I {} cosign sign --yes {}@${DIGEST}
+
+  # Only a release cut from master reaches Komodo. The key lives in the `komodo`
+  # environment, which only master may use, so an edit to this file on another
+  # branch can't get at it.
+  komodo:
+    name: Update the bot in Komodo
+    runs-on: ubuntu-latest
+    needs: [release, deploy]
+    if: github.ref == 'refs/heads/master' && needs.release.outputs.published == 'true'
+    environment: komodo
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Joins the tailnet as this workflow, with no stored Tailscale key
+      id-token: write
+    steps:
+      - name: Checkout the release
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Look for the settings
+        id: settings
+        env:
+          KOMODO_URL: ${{ secrets.KOMODO_URL }}
+          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+          KOMODO_STACK: ${{ secrets.KOMODO_STACK }}
+          TS_CLIENT_ID: ${{ vars.TS_CLIENT_ID }}
+          TS_AUDIENCE: ${{ vars.TS_AUDIENCE }}
+        run: .github/scripts/komodo.sh settings
+
+      - name: Join the tailnet
+        if: steps.settings.outputs.ready == 'true'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:github-deploy
+
+      - name: Deploy
+        if: steps.settings.outputs.ready == 'true'
+        env:
+          KOMODO_URL: ${{ secrets.KOMODO_URL }}
+          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+          KOMODO_STACK: ${{ secrets.KOMODO_STACK }}
+        run: .github/scripts/komodo.sh deploy
