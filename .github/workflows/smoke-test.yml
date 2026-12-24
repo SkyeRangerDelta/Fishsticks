@@ -1,0 +1,39 @@
+# There is no unit test suite, so this installs the dependencies, lints, and
+# loads every command, module and event the way the bot does at startup.
+name: Smoke Test
+
+on:
+  pull_request:
+    branches: [ "master", "Experimental" ]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Load every module
+        env:
+          # Placeholders: clients are constructed on load but never connect
+          TOKEN: ci-placeholder
+          RDS: mongodb://127.0.0.1:27017/ci
+          OPENAI_KEY: ci-placeholder
+          OPENAI_API_KEY: ci-placeholder
+        run: node .github/scripts/load-check.cjs
