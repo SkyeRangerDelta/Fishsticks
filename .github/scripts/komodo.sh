@@ -50,7 +50,8 @@ check() {
   stack_id=$(jq -er '._id["$oid"]' "$body") || fail "The answer wasn't a Komodo stack. Check KOMODO_URL."
 
   call /read/GetPermission "$(jq -nc --arg id "$stack_id" '{target: {type: "Stack", $id}}')"
-  level=$(jq -r '.level? // empty' "$body" 2>/dev/null) || level=
+  # A bare "Execute", or {level, specific} when the user has specific permissions too
+  level=$(jq -r 'if type == "string" then . else .level // empty end' "$body" 2>/dev/null) || level=
   [[ $code == 200 && -n $level ]] || fail "Couldn't read the key's permission (HTTP $code)."
   case $level in
     Execute) ;;
