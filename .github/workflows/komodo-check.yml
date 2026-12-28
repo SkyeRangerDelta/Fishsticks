@@ -1,0 +1,53 @@
+# Tests the path to Komodo without deploying anything. Run it from the Actions
+# tab with the branch set to master, the only branch the komodo environment allows.
+name: Komodo Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  check:
+    name: Check the connection
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    environment: komodo
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Look for the settings
+        id: settings
+        env:
+          KOMODO_URL: ${{ secrets.KOMODO_URL }}
+          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+          KOMODO_STACK: ${{ secrets.KOMODO_STACK }}
+          TS_CLIENT_ID: ${{ vars.TS_CLIENT_ID }}
+          TS_AUDIENCE: ${{ vars.TS_AUDIENCE }}
+        run: .github/scripts/komodo.sh settings
+
+      - name: Stop if there are none
+        if: steps.settings.outputs.ready != 'true'
+        run: exit 1
+
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:github-deploy
+
+      - name: Check Komodo
+        env:
+          KOMODO_URL: ${{ secrets.KOMODO_URL }}
+          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+          KOMODO_STACK: ${{ secrets.KOMODO_STACK }}
+        run: .github/scripts/komodo.sh check
