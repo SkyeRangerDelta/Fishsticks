@@ -27,42 +27,88 @@ async function run( fishsticks, int ) {
     }
 
     const verboseLog = int.options.getBoolean( 'show-log' ) || false;
-    const shell_conn = new Client();
 
-    shell_conn.on( 'ready', async () => {
-        log( 'info', '[UPDATE-DST] Shell connection online.' );
-        int.deferReply();
-        await updateLog( fishsticks, '', true );
-        shell_conn.exec( './updatedst.sh', ( err, stream ) => {
-            if ( err ) throw err;
-            stream.on( 'close', async ( code, signal ) => {
-                log( 'info', `Stream Closed (Code: ${code}) - ${signal}` );
-                if ( verboseLog ) await updateLog( fishsticks, `[Sys-Shell] [UDST] Stream Closed. (${code} - ${signal})\n` );
+    // Connecting can outlast Discord's 3 second reply window
+    await int.deferReply( { flags: MessageFlags.Ephemeral } );
+
+    try {
+        await runUpdate( fishsticks, verboseLog );
+    }
+    catch ( err ) {
+        // Full error stays in the log, since it can hold the server address
+        log( 'err', `[UPDATE-DST] Update failed: ${ err.message }` );
+        const reason = describeFailure( err );
+        await fishsticks.CONSOLE.send( `\`\`\`[Update DST] Update failed! (${ reason })\`\`\`` );
+
+        const quip = await getErrorResponse( int.client.user.displayName, 'updatedst', `the updater failed: ${ reason }` )
+            .catch( () => 'The DST update failed.' );
+        return int.editReply( { content: `${ quip }\n\`${ reason }\`` } );
+    }
+
+    log( 'info', '[UPDATE-DST] Update finished.' );
+    await fishsticks.CONSOLE.send( '```[Update DST] Update done.```' );
+    return int.editReply( { content: 'Job\'s done.' } );
+}
+
+/**
+ * Runs the update script on the DST server.
+ * Resolves only if the script exits with code 0, rejects on anything else.
+ */
+function runUpdate( fishsticks, verboseLog ) {
+    return new Promise( ( resolve, reject ) => {
+        const shell_conn = new Client();
+
+        shell_conn.on( 'ready', async () => {
+            log( 'info', '[UPDATE-DST] Shell connection online.' );
+
+            try {
+                await updateLog( fishsticks, '', true );
+            }
+            catch ( err ) {
                 shell_conn.end();
-            } ).on( 'data', async ( str_data ) => {
-                log( 'info', `Console Out: ${str_data}` );
-                if ( verboseLog ) await updateLog( fishsticks, `${str_data}\n` );
-            } ).stderr.on( 'data', async ( ste_data ) => {
-                log( 'info', `Console Err: ${ste_data}` );
-                if ( verboseLog ) await updateLog( fishsticks, `${ste_data}\n` );
+                return reject( err );
+            }
+
+            shell_conn.exec( './updatedst.sh', ( err, stream ) => {
+                if ( err ) {
+                    shell_conn.end();
+                    return reject( err );
+                }
+
+                stream.on( 'close', async ( code, signal ) => {
+                    log( 'info', `Stream Closed (Code: ${code}) - ${signal}` );
+                    shell_conn.end();
+
+                    if ( code === 0 ) resolve();
+                    else reject( Object.assign( new Error( `Script exited with code ${ code }, signal ${ signal }` ), { exitCode: code } ) );
+
+                    if ( verboseLog ) await updateLog( fishsticks, `[Sys-Shell] [UDST] Stream Closed. (${code} - ${signal})\n` );
+                } ).on( 'data', async ( str_data ) => {
+                    log( 'info', `Console Out: ${str_data}` );
+                    if ( verboseLog ) await updateLog( fishsticks, `${str_data}\n` );
+                } ).stderr.on( 'data', async ( ste_data ) => {
+                    log( 'info', `Console Err: ${ste_data}` );
+                    if ( verboseLog ) await updateLog( fishsticks, `${ste_data}\n` );
+                } );
             } );
+        } ).on( 'error', reject ).on( 'close', () => {
+            // Does nothing if the script already finished
+            reject( new Error( 'Connection closed before the script finished' ) );
+        } ).connect( {
+            host: process.env.SSH_HOST_HOLO,
+            port: process.env.SSH_PORT_HOLO,
+            username: process.env.SSH_USER_HOLO,
+            privateKey: readFileSync( process.env.SSH_PKEY_HOLO ),
+            passphrase: process.env.SSH_PASS_HOLO
         } );
-    } ).connect( {
-        host: process.env.SSH_HOST_HOLO,
-        port: process.env.SSH_PORT_HOLO,
-        username: process.env.SSH_USER_HOLO,
-        privateKey: readFileSync( process.env.SSH_PKEY_HOLO ),
-        passphrase: process.env.SSH_PASS_HOLO
-    } ).on( 'close', () => {
-        fishsticks.CONSOLE.send( '```[Update DST] Update done. (Console closed)```' );
-        return int.editReply( { content: 'Job\'s done.', flags: MessageFlags.Ephemeral } );
-    } ).on( 'end', () => {
-        fishsticks.CONSOLE.send( '```[Update DST] Update done. (Shell exited)```' );
-        return int.editReply( { content: 'Job\'s completed.', flags: MessageFlags.Ephemeral } );
-    } ).on( 'error', async ( err ) => {
-        fishsticks.CONSOLE.send( '```[Update DST] Update errored! (Console error reported)```' );
-        return int.editReply( { content: `${ await getErrorResponse( int.client.user.displayName, 'updatedst', `the updater encountered the error: ${ err }` ) }`, flags: MessageFlags.Ephemeral } );
     } );
+}
+
+function describeFailure( err ) {
+    if ( Number.isInteger( err.exitCode ) ) return `the script exited with code ${ err.exitCode }`;
+    if ( err.level === 'client-authentication' ) return 'the server refused the login';
+    if ( err.level || err.syscall === 'connect' ) return 'could not connect to the server';
+    return 'see the Fishsticks log';
 }
 
 let logMessage;
