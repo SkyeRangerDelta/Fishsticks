@@ -1,5 +1,16 @@
 || v${version} Changelog ||
 
+## [1.22.4-Experimental.1](https://github.com/SkyeRangerDelta/Fishsticks/compare/v1.22.3...v1.22.4-Experimental.1) (2026-12-29)
+
+### Bug Fixes
+
+* report failures from /updatedst ([c63a588](https://github.com/SkyeRangerDelta/Fishsticks/commit/c63a58804e13988c042c84bb328684240744046b))
+
+### Continuous Integration
+
+* deploy master releases through Komodo ([4e6bc65](https://github.com/SkyeRangerDelta/Fishsticks/commit/4e6bc65d34f111b5f860af78d0c09bc5ded886ee))
+* read Komodo's short permission answer ([43d2f95](https://github.com/SkyeRangerDelta/Fishsticks/commit/43d2f958d0651f13ecbb020c0bdadb6a14835da6))
+
 ## [1.22.3](https://github.com/SkyeRangerDelta/Fishsticks/compare/v1.22.2...v1.22.3) (2026-12-24)
 
 ### Bug Fixes
